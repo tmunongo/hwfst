@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"time"
+
+	influxdb2 "github.com/influxdata/influxdb-client-go/v2"
 
 	"github.com/showwin/speedtest-go/speedtest"
 	"github.com/spf13/cobra"
@@ -19,15 +22,34 @@ type Result struct {
 	ISP       string  `json:"isp"`
 }
 
+type Config struct {
+	InfluxURL    string
+	InfluxToken  string
+	InfluxOrg    string
+	InfluxBucket string
+}
+
 func main() {
+	var useInflux bool
+	var config Config
+
 	var rootCmd = &cobra.Command{Use: "hwfst"}
-	rootCmd.AddCommand(&cobra.Command{
+	
+	checkCmd := &cobra.Command{
 		Use:   "check",
 		Short: "Run a speed test",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSpeedTest()
+			return runSpeedTest(useInflux, config)
 		},
-	})
+	}
+
+	checkCmd.Flags().BoolVar(&useInflux, "influx", false, "Send results to InfluxDB")
+	checkCmd.Flags().StringVar(&config.InfluxURL, "influx-url", "http://localhost:8086", "InfluxDB URL")
+	checkCmd.Flags().StringVar(&config.InfluxToken, "influx-token", "", "InfluxDB token")
+	checkCmd.Flags().StringVar(&config.InfluxOrg, "influx-org", "", "InfluxDB organization")
+	checkCmd.Flags().StringVar(&config.InfluxBucket, "influx-bucket", "speed_test", "InfluxDB bucket")
+
+	rootCmd.AddCommand(checkCmd)
 
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Println(err)
@@ -35,7 +57,7 @@ func main() {
 	}
 }
 
-func runSpeedTest() error {
+func runSpeedTest(useInflux bool, config Config) error {
 	var speedtestClient = speedtest.New()
 
 	serverList, _ := speedtestClient.FetchServers()
@@ -62,6 +84,15 @@ func runSpeedTest() error {
 		if err := saveResult(result); err != nil {
 			return err
 		}
+
+		if useInflux {
+			if err := saveToInflux(result, config); err != nil {
+				fmt.Printf("Warning: Failed to save to InfluxDB: %v\n", err)
+			} else {
+				fmt.Println("✓ Saved to InfluxDB")
+			}
+		}
+
 		break
 	}
 	return nil
@@ -76,4 +107,33 @@ func saveResult(result Result) error {
 
 	// use jsonl (JSON Lines) instead of a JSON array
 	return json.NewEncoder(f).Encode(result)
+}
+
+func saveToInflux(result Result, config Config) error {
+	client := influxdb2.NewClient(config.InfluxURL, config.InfluxToken)
+	defer client.Close()
+
+	writeAPI := client.WriteAPIBlocking(config.InfluxOrg, config.InfluxBucket)
+
+	timestamp, err := time.Parse(time.RFC3339, result.Timestamp)
+	if err != nil {
+		return err
+	}
+
+	p := influxdb2.NewPoint("speed_test",
+		map[string]string{
+			"server": result.Server,
+			"isp":    result.ISP,
+		},
+		map[string]interface{}{
+			"ping_ms":       result.Ping,
+			"download_mbps": result.Download,
+			"upload_mbps":   result.Upload,
+		},
+		timestamp)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	
+	return writeAPI.WritePoint(ctx, p)
 }
