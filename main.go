@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"os"
 	"time"
+    "io"
+    "net/http"
 
 	influxdb2 "github.com/influxdata/influxdb-client-go/v2"
 
-	"github.com/showwin/speedtest-go/speedtest"
 	"github.com/spf13/cobra"
 )
 
@@ -58,44 +59,107 @@ func main() {
 }
 
 func runSpeedTest(useInflux bool, config Config) error {
-	var speedtestClient = speedtest.New()
+    // Ping test
+    pingMs, err := measurePing()
+    if err != nil {
+        return fmt.Errorf("ping test failed: %w", err)
+    }
+    
+    // Download test
+    downloadMbps, err := measureDownload()
+    if err != nil {
+        return fmt.Errorf("download test failed: %w", err)
+    }
+    
+    // Upload test
+    uploadMbps, err := measureUpload()
+    if err != nil {
+        return fmt.Errorf("upload test failed: %w", err)
+    }
+    
+    fmt.Printf("Ping: %d ms\n", pingMs)
+    fmt.Printf("Download: %.2f Mbps\n", downloadMbps)
+    fmt.Printf("Upload: %.2f Mbps\n", uploadMbps)
+    
+    result := Result{
+        Timestamp: time.Now().Format(time.RFC3339),
+        Ping:      pingMs,
+        Download:  downloadMbps,
+        Upload:    uploadMbps,
+        Server:    "Cloudflare",
+        ISP:       "N/A",
+    }
+    
+    if err := saveResult(result); err != nil {
+        return err
+    }
+    
+    if useInflux {
+        if err := saveToInflux(result, config); err != nil {
+            fmt.Printf("Warning: Failed to save to InfluxDB: %v\n", err)
+        } else {
+            fmt.Println("✓ Saved to InfluxDB")
+        }
+    }
+    
+    return nil
+}
 
-	serverList, _ := speedtestClient.FetchServers()
-	targets, _ := serverList.FindServer([]int{})
+func measurePing() (int64, error) {
+    start := time.Now()
+    resp, err := http.Get("https://speed.cloudflare.com/__down?bytes=1")
+    if err != nil {
+        return 0, err
+    }
+    defer resp.Body.Close()
+    io.Copy(io.Discard, resp.Body)
+    
+    return time.Since(start).Milliseconds(), nil
+}
 
-	for _, s := range targets {
-		s.PingTest(nil)
-		s.DownloadTest()
-		s.UploadTest()
+func measureDownload() (float64, error) {
+    const downloadSize = 100 * 1024 * 1024 // 10 MB
+    
+    start := time.Now()
+    resp, err := http.Get(fmt.Sprintf("https://speed.cloudflare.com/__down?bytes=%d", downloadSize))
+    if err != nil {
+        return 0, err
+    }
+    defer resp.Body.Close()
+    
+    bytesRead, err := io.Copy(io.Discard, resp.Body)
+    if err != nil {
+        return 0, err
+    }
+    
+    duration := time.Since(start).Seconds()
+    mbps := (float64(bytesRead) * 8) / (duration * 1024 * 1024)
+    
+    return mbps, nil
+}
 
-		fmt.Printf("Ping: %d ms\n", s.Latency.Milliseconds())
-		fmt.Printf("Download: %.2f Mbps\n", s.DLSpeed)
-		fmt.Printf("Upload: %.2f Mbps\n", s.ULSpeed)
+func measureUpload() (float64, error) {
+    const uploadSize = 5 * 1024 * 1024 // 5 MB
+        
+    start := time.Now()
+    resp, err := http.Post("https://speed.cloudflare.com/__up", "application/octet-stream", 
+        &io.LimitedReader{R: &infiniteReader{}, N: int64(uploadSize)})
+    if err != nil {
+        return 0, err
+    }
+    defer resp.Body.Close()
+    io.Copy(io.Discard, resp.Body)
+    
+    duration := time.Since(start).Seconds()
+    mbps := (float64(uploadSize) * 8) / (duration * 1024 * 1024)
+    
+    return mbps, nil
+}
 
-		result := Result{
-			Timestamp: time.Now().Format(time.RFC3339),
-			Ping:      s.Latency.Milliseconds(),
-			Download:  float64(s.DLSpeed),
-			Upload:    float64(s.ULSpeed),
-			Server:    s.Name,
-			ISP:       s.Sponsor,
-		}
+type infiniteReader struct{}
 
-		if err := saveResult(result); err != nil {
-			return err
-		}
-
-		if useInflux {
-			if err := saveToInflux(result, config); err != nil {
-				fmt.Printf("Warning: Failed to save to InfluxDB: %v\n", err)
-			} else {
-				fmt.Println("✓ Saved to InfluxDB")
-			}
-		}
-
-		break
-	}
-	return nil
+func (r *infiniteReader) Read(p []byte) (n int, err error) {
+    return len(p), nil
 }
 
 func saveResult(result Result) error {

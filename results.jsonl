@@ -8,3 +8,7 @@
 {"timestamp":"2025-10-03T12:31:56+02:00","ping_ms":73,"download_mbps":1295942.356055467,"upload_mbps":925922.2591450223,"server":"Johannesburg","isp":"Afrihost"}
 {"timestamp":"2025-10-03T12:35:01+02:00","ping_ms":70,"download_mbps":1157333.0101344748,"upload_mbps":810330.1621307752,"server":"Vanderbijlpark","isp":"Megasurf"}
 {"timestamp":"2025-10-03T13:15:16+02:00","ping_ms":99,"download_mbps":1023335.8501745898,"upload_mbps":682830.2131473105,"server":"Johannesburg","isp":"OneProvider"}
+{"timestamp":"2025-10-16T18:40:40+02:00","ping_ms":139,"download_mbps":316733.7392909012,"upload_mbps":197447.97128704487,"server":"Johannesburg","isp":"OneProvider"}
+{"timestamp":"2025-10-19T06:43:20+02:00","ping_ms":168,"download_mbps":242291.56049157036,"upload_mbps":106637.84233266584,"server":"Johannesburg","isp":"Web Squad"}
+{"timestamp":"2025-11-13T11:41:01+02:00","ping_ms":121,"download_mbps":146004.3370025216,"upload_mbps":191721.4628498691,"server":"Johannesburg","isp":"Afrihost"}
+{"timestamp":"2025-11-28T09:13:50+02:00","ping_ms":387,"download_mbps":83606.16807085379,"upload_mbps":97955.07160932652,"server":"Kuruman","isp":"Kurlec Wireless"}
