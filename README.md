@@ -4,10 +4,36 @@
 
 I've been fighting local ISPs for months, now, because their internet speeds in reality are often a fraction of what they promise. So, I decided to build a full NOC with:
 
-- Go
+- Go ([Bubbletea](https://github.com/charmbracelet/bubbletea))
 - InfluxDB
 - Grafana
 - Cloudflare
+
+### Sample
+
+```bash
+ ./hwfst check
+
+  Speed Test
+
+  ✓ Latency: 1001 ms
+  ✓ Download: 0.42 Mbps
+  ✓ Upload: 0.82 Mbps
+
+  All tests complete!
+```
+
+## How to use
+
+```bash
+git clone https://github.com/tmunongo/hwfst.git
+
+cd hwfst
+
+make
+
+./hwfst check
+```
 
 # Intro
 
